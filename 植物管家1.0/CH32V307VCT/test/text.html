@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>网站截图工具</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+            background: #f0f2f5;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── 顶部标题栏 ── */
+        .header {
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            padding: 14px 20px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(79,70,229,.35);
+        }
+        .header h1 { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
+        .header p  { font-size: 12px; opacity: .75; margin-top: 2px; }
+
+        /* ── 工具栏 ── */
+        .toolbar {
+            background: #fff;
+            padding: 10px 16px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            border-bottom: 1px solid #e8e8e8;
+            flex-shrink: 0;
+        }
+
+        .url-input {
+            flex: 1;
+            padding: 9px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 22px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color .2s;
+            min-width: 0;
+        }
+        .url-input:focus { border-color: #4f46e5; }
+
+        .proxy-select {
+            padding: 9px 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 13px;
+            outline: none;
+            cursor: pointer;
+            background: #fafafa;
+            flex-shrink: 0;
+        }
+        .proxy-select:focus { border-color: #4f46e5; }
+
+        .btn {
+            padding: 9px 18px;
+            border: none;
+            border-radius: 22px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all .18s;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .btn:active { transform: scale(.96); }
+        .btn-load       { background: #4f46e5; color: #fff; }
+        .btn-load:hover { background: #4338ca; }
+        .btn-shot       { background: #10b981; color: #fff; }
+        .btn-shot:hover { background: #059669; }
+        .btn-clear      { background: #f5f5f5; color: #555; }
+        .btn-clear:hover{ background: #eee; }
+
+        /* ── 内容区域 ── */
+        .content-area {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #siteFrame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: none;
+        }
+
+        /* 占位页 */
+        .placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #bbb;
+            gap: 12px;
+        }
+        .placeholder .icon {
+            font-size: 72px;
+            line-height: 1;
+            opacity: .35;
+        }
+        .placeholder h2 { font-size: 17px; font-weight: 600; color: #999; }
+        .placeholder p  { font-size: 13px; color: #bbb; }
+        .quick-links {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 8px;
+        }
+        .quick-link {
+            padding: 6px 14px;
+            background: #fff;
+            border: 1.5px solid #d9d9d9;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all .2s;
+            color: #4f46e5;
+        }
+        .quick-link:hover { border-color: #4f46e5; background: #eef2ff; }
+
+        /* 加载遮罩 */
+        .loading-mask {
+            position: absolute;
+            inset: 0;
+            background: rgba(255,255,255,.92);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            gap: 14px;
+            display: none;
+        }
+        .spinner {
+            width: 42px;
+            height: 42px;
+            border: 4px solid #e8e8e8;
+            border-top-color: #4f46e5;
+            border-radius: 50%;
+            animation: spin .75s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { font-size: 14px; color: #666; }
+
+        /* ── 截图预览 Modal ── */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.75);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            display: none;
+        }
+        .modal-box {
+            background: #fff;
+            border-radius: 14px;
+            padding: 24px;
+            max-width: 92vw;
+            max-height: 88vh;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .modal-header h3 { font-size: 15px; color: #222; }
+        .modal-close {
+            width: 28px; height: 28px;
+            background: #f5f5f5;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+        }
+        .modal-close:hover { background: #fee2e2; color: #ef4444; }
+        .modal-img {
+            max-width: 100%;
+            display: block;
+            border-radius: 6px;
+            border: 1px solid #e8e8e8;
+        }
+        .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+        .btn-download       { background: #4f46e5; color: #fff; border-radius: 8px; }
+        .btn-download:hover { background: #4338ca; }
+        .btn-cancel         { background: #f5f5f5; color: #555; border-radius: 8px; }
+        .btn-cancel:hover   { background: #eee; }
+
+        /* ── 状态提示 Toast ── */
+        .toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(0);
+            background: rgba(20,20,20,.85);
+            color: #fff;
+            padding: 9px 22px;
+            border-radius: 22px;
+            font-size: 13px;
+            z-index: 2000;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity .25s;
+            white-space: nowrap;
+        }
+        .toast.show { opacity: 1; }
+
+        /* ── 底部状态栏 ── */
+        .status-bar {
+            background: #fafafa;
+            border-top: 1px solid #e8e8e8;
+            padding: 5px 16px;
+            font-size: 11px;
+            color: #aaa;
+            display: flex;
+            gap: 16px;
+            flex-shrink: 0;
+        }
+        .status-bar span b { color: #4f46e5; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<!-- 标题栏 -->
+<div class="header">
+    <div>
+        <h1>🌐 网站截图工具</h1>
+        <p>支持跨域加载任意网站 · 一键截图保存</p>
+    </div>
+</div>
+
+<!-- 工具栏 -->
+<div class="toolbar">
+    <input id="urlInput" class="url-input" type="text"
+           placeholder="输入网址，支持 http:// 和 https://，例如：192.168.1.1 或 example.com">
+    <select id="proxySelect" class="proxy-select" title="选择代理方式">
+        <option value="auto">🔄 自动轮询（推荐）</option>
+        <option value="allorigins">AllOrigins</option>
+        <option value="corsproxy">CORSProxy</option>
+        <option value="codetabs">CodeTabs</option>
+        <option value="thingproxy">ThingProxy</option>
+        <option value="direct">直接加载（无代理）</option>
+    </select>
+    <button class="btn btn-load" onclick="loadSite()">加载</button>
+    <button class="btn btn-shot" onclick="takeScreenshot()">截图</button>
+    <button class="btn btn-clear" onclick="clearSite()">清空</button>
+</div>
+
+<!-- 内容区 -->
+<div class="content-area" id="contentArea">
+
+    <!-- 占位提示 -->
+    <div class="placeholder" id="placeholder">
+        <div class="icon">🖥️</div>
+        <h2>在上方输入网址后点击「加载」</h2>
+        <p>使用 CORS 代理，可绕过大部分跨域限制</p>
+        <div class="quick-links">
+            <span class="quick-link" onclick="quickLoad('https://example.com')">example.com</span>
+            <span class="quick-link" onclick="quickLoad('https://httpbin.org')">httpbin.org</span>
+            <span class="quick-link" onclick="quickLoad('https://www.iana.org')">iana.org</span>
+            <span class="quick-link" onclick="quickLoad('https://quotes.toscrape.com')">quotes.toscrape.com</span>
+            <span class="quick-link" onclick="quickLoad('https://books.toscrape.com')">books.toscrape.com</span>
+        </div>
+    </div>
+
+    <!-- iframe -->
+    <iframe id="siteFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+
+    <!-- 加载遮罩 -->
+    <div class="loading-mask" id="loadingMask">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">正在加载...</div>
+    </div>
+</div>
+
+<!-- 底部状态栏 -->
+<div class="status-bar">
+    <span id="statusProxy">代理：<b>AllOrigins</b></span>
+    <span id="statusUrl">当前网址：<b>—</b></span>
+    <span id="statusTime"></span>
+</div>
+
+<!-- 截图预览 Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="onOverlayClick(event)">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>📷 截图预览</h3>
+            <button class="modal-close" onclick="closeModal()">✕</button>
+        </div>
+        <img id="screenshotImg" class="modal-img" src="" alt="截图">
+        <div class="modal-actions">
+            <button class="btn btn-download" onclick="downloadScreenshot()">⬇ 下载 PNG</button>
+            <button class="btn btn-cancel"   onclick="closeModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+    // ── 代理列表（自动轮询，失败换下一个）────────────────
+    const PROXY_LIST = [
+        { name: 'AllOrigins',    make: u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
+        { name: 'CORSProxy.io', make: u => `https://corsproxy.io/?${encodeURIComponent(u)}` },
+        { name: 'CodeTabs',      make: u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}` },
+        { name: 'ThingProxy',    make: u => `https://thingproxy.freeboard.io/fetch/${u}` },
+    ];
+    // 手动选择时用哪个代理起步（0=自动轮询，direct=直接加载）
+    let manualProxy = 'auto';
+
+    let currentBlobUrl    = null;
+    let screenshotDataUrl = null;
+    let screenshotTimer   = null;   // 截图超时计时器
+
+    // ── 页面初始化：预加载 html2canvas 源码 ──────────────
+    // 这样注入到 iframe 时不需要 iframe 再请求 CDN，避免截图失败
+    let h2cSource = null;
+    fetch('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js')
+        .then(r => r.text()).then(src => { h2cSource = src; })
+        .catch(() => { /* 降级到 CDN 标签 */ });
+
+    // ── 工具函数 ──────────────────────────────────────────
+    function normalizeUrl(url) {
+        url = url.trim();
+        if (!url) return '';
+        return /^https?:\/\//i.test(url) ? url : 'https://' + url;
+    }
+
+    let toastTimer = null;
+    function toast(msg, duration = 2500) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+    }
+
+    function setLoadingMask(visible, text = '正在加载...') {
+        const mask = document.getElementById('loadingMask');
+        mask.style.display = visible ? 'flex' : 'none';
+        document.getElementById('loadingText').textContent = text;
+    }
+
+    function updateStatusBar(proxyName, url) {
+        const names = { allorigins: 'AllOrigins', corsproxy: 'CORSProxy', direct: '直接加载' };
+        document.getElementById('statusProxy').innerHTML = `代理：<b>${names[proxyName] || proxyName}</b>`;
+        document.getElementById('statusUrl').innerHTML   = url
+            ? `当前网址：<b title="${url}">${url.length > 60 ? url.slice(0, 57) + '…' : url}</b>`
+            : `当前网址：<b>—</b>`;
+        document.getElementById('statusTime').textContent = url
+            ? `加载时间：${new Date().toLocaleTimeString()}`
+            : '';
+    }
+
+    // ── 重写相对 URL → 绝对 URL ───────────────────────────
+    function injectBase(html, baseUrl) {
+        const base = new URL(baseUrl);
+        const dir  = base.href.replace(/[^/]*$/, '');
+
+        // 协议相对 URL
+        html = html.replace(/(src|href|action)=(["'])\/\//gi, `$1=$2${base.protocol}//`);
+
+        // 注入 <base> 标签
+        const baseTag = `<base href="${dir}">`;
+        if (/<head[\s>]/i.test(html)) {
+            html = html.replace(/(<head[^>]*>)/i, `$1\n  ${baseTag}`);
+        } else {
+            html = baseTag + html;
+        }
+
+        // 注入截图监听脚本 + html2canvas（内联源码，不再依赖 iframe 请求 CDN）
+        const h2cTag = h2cSource
+            ? `<script>${h2cSource}<\/script>`
+            : `<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>`;
+
+        const screenshotScript = `
+${h2cTag}
+<script>
+(function(){
+  window.addEventListener('message', function(e) {
+    if (e.data !== 'take-screenshot') return;
+    if (typeof html2canvas === 'undefined') {
+      parent.postMessage({ type: 'screenshot-err', msg: 'html2canvas 未就绪' }, '*');
+      return;
+    }
+    html2canvas(document.documentElement, {
+      useCORS: true, allowTaint: true, scale: 1,
+      backgroundColor: '#fff', logging: false
+    }).then(function(c) {
+      parent.postMessage({ type: 'screenshot-ok', data: c.toDataURL('image/png') }, '*');
+    }).catch(function(err) {
+      parent.postMessage({ type: 'screenshot-err', msg: err.message }, '*');
+    });
+  });
+})();
+<\/script>`;
+
+        if (html.includes('</body>')) {
+            html = html.replace('</body>', screenshotScript + '\n</body>');
+        } else {
+            html += screenshotScript;
+        }
+        return html;
+    }
+
+    // ── 接收 iframe 截图结果 ──────────────────────────────
+    window.addEventListener('message', function(e) {
+        if (!e.data || typeof e.data !== 'object') return;
+        if (e.data.type === 'screenshot-ok') {
+            clearTimeout(screenshotTimer);
+            screenshotDataUrl = e.data.data;
+            setLoadingMask(false);
+            document.getElementById('screenshotImg').src = screenshotDataUrl;
+            document.getElementById('modalOverlay').style.display = 'flex';
+            toast('截图成功！');
+        } else if (e.data.type === 'screenshot-err') {
+            clearTimeout(screenshotTimer);
+            setLoadingMask(false);
+            toast('截图失败：' + e.data.msg, 5000);
+        }
+    });
+
+    // ── 根据 URL/Content-Type 判断媒体类型 ──────────────
+    function detectMediaType(url, contentType) {
+        const ct = (contentType || '').toLowerCase();
+        if (ct.includes('multipart/x-mixed-replace')) return 'mjpeg';
+        if (ct.startsWith('image/'))  return 'image';
+        if (ct.startsWith('video/'))  return 'video';
+        if (ct.startsWith('audio/'))  return 'audio';
+        // 从 URL 路径猜测
+        const path = url.split('?')[0].toLowerCase();
+        if (/\/(stream|mjpeg|video|live|cam|feed|capture)/.test(path)) return 'mjpeg-guess';
+        if (/\.(jpg|jpeg|png|gif|webp|bmp|svg)$/.test(path)) return 'image';
+        if (/\.(mp4|webm|ogg|mov|avi|mkv)$/.test(path))      return 'video';
+        if (/\.(mp3|wav|flac|aac|ogg)$/.test(path))           return 'audio';
+        return 'html';
+    }
+
+    // 生成媒体嵌入页 HTML（含截图监听脚本）
+    function makeMediaPage(type, src) {
+        const bodyStyle = `margin:0;background:#111;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;overflow:hidden`;
+        // 截图监听：用 drawImage 抓当前帧，跨域时给出明确提示
+        const shotScript = `<script>
+window.addEventListener('message', function(e) {
+  if (e.data !== 'take-screenshot') return;
+  var el = document.querySelector('img, video');
+  if (!el) { parent.postMessage({ type:'screenshot-err', msg:'无媒体元素' }, '*'); return; }
+  var w = el.naturalWidth || el.videoWidth || el.offsetWidth || 1280;
+  var h = el.naturalHeight || el.videoHeight || el.offsetHeight || 720;
+  var c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  try {
+    c.getContext('2d').drawImage(el, 0, 0, w, h);
+    parent.postMessage({ type:'screenshot-ok', data: c.toDataURL('image/png') }, '*');
+  } catch(err) {
+    // 跨域图像 canvas 被污染，toDataURL 会抛 SecurityError
+    parent.postMessage({ type:'screenshot-err', msg:'摄像头/图片跨域限制，浏览器禁止导出画面（需服务端开启 CORS）' }, '*');
+  }
+});
+<\/script>`;
+        const wrap = (inner) =>
+            `<!DOCTYPE html><html><body style="${bodyStyle}">${inner}${shotScript}</body></html>`;
+
+        if (type === 'mjpeg' || type === 'mjpeg-guess' || type === 'image')
+            return wrap(`<img src="${src}" style="max-width:100%;max-height:100%;object-fit:contain" crossorigin="anonymous" onerror="this.removeAttribute('crossorigin');this.src=this.src">`);
+        if (type === 'video')
+            return wrap(`<video src="${src}" controls autoplay crossorigin="anonymous" style="max-width:100%;max-height:100%"></video>`);
+        if (type === 'audio')
+            return wrap(`<audio src="${src}" controls autoplay></audio>`);
+        return null;
+    }
+
+    // ── 多代理自动轮询抓取（自动 https↔http 互换重试）────
+    async function fetchViaProxy(url, startIndex = 0) {
+        const urls = [url];
+        if (url.startsWith('https://')) urls.push(url.replace('https://', 'http://'));
+        else if (url.startsWith('http://'))  urls.push(url.replace('http://', 'https://'));
+
+        const errors = [];
+        for (const targetUrl of urls) {
+            const isRetry = targetUrl !== url;
+            for (let i = startIndex; i < PROXY_LIST.length; i++) {
+                const p = PROXY_LIST[i];
+                const label = isRetry ? `${p.name}（${targetUrl.split('//')[0]}//）` : p.name;
+                setLoadingMask(true, `正在尝试 ${label}（${i + 1}/${PROXY_LIST.length}）...`);
+                try {
+                    // 用 HEAD 先探一下 Content-Type（更快，避免下载大文件）
+                    let ct = '';
+                    try {
+                        const head = await fetch(p.make(targetUrl), { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+                        ct = head.headers.get('content-type') || '';
+                    } catch { /* HEAD 失败则继续用 GET */ }
+
+                    const mediaType = detectMediaType(targetUrl, ct);
+
+                    // 流 / 图片 / 视频：不需要拿 HTML 正文，直接返回原 URL 供 <img>/<video> 加载
+                    if (mediaType !== 'html') {
+                        return { html: null, proxyName: p.name, finalUrl: targetUrl, mediaType };
+                    }
+
+                    // 普通网页：用 GET 拿 HTML
+                    const resp = await fetch(p.make(targetUrl), { signal: AbortSignal.timeout(12000) });
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                    ct = resp.headers.get('content-type') || '';
+
+                    // GET 拿到之后再判断一次 content-type
+                    const realType = detectMediaType(targetUrl, ct);
+                    if (realType !== 'html') {
+                        return { html: null, proxyName: p.name, finalUrl: targetUrl, mediaType: realType };
+                    }
+
+                    const html = await resp.text();
+                    if (!html || html.trim().length < 50) throw new Error('响应内容为空');
+                    return { html, proxyName: p.name, finalUrl: targetUrl, mediaType: 'html' };
+                } catch (e) {
+                    errors.push(`${label}: ${e.message}`);
+                    console.warn(`[proxy ${label}]`, e.message);
+                }
+            }
+        }
+        throw new Error('所有代理均失败：\n' + errors.join('\n'));
+    }
+
+    // ── 加载网站 ──────────────────────────────────────────
+    async function loadSite(rawUrl) {
+        const input = document.getElementById('urlInput');
+        const url   = normalizeUrl(rawUrl || input.value);
+        if (!url) { toast('请输入网址'); return; }
+        input.value = url;
+
+        const proxyType = document.getElementById('proxySelect').value;
+        const frame     = document.getElementById('siteFrame');
+        const ph        = document.getElementById('placeholder');
+
+        ph.style.display    = 'none';
+        frame.style.display = 'none';
+        setLoadingMask(true, '正在连接...');
+
+        if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+
+        // 直接加载（无代理）
+        if (proxyType === 'direct') {
+            frame.src    = url;
+            frame.onload = () => { setLoadingMask(false); frame.style.display = 'block'; toast('加载完成'); };
+            frame.onerror= () => { setLoadingMask(false); ph.style.display = 'flex'; toast('直接加载失败，请切换代理', 4000); };
+            updateStatusBar('direct', url);
+            return;
+        }
+
+        try {
+            const startIdx = proxyType === 'auto'
+                ? 0
+                : Math.max(PROXY_LIST.findIndex(p => p.name.toLowerCase().includes(proxyType)), 0);
+            const { html: rawHtml, proxyName, finalUrl, mediaType } = await fetchViaProxy(url, startIdx);
+
+            // ── 媒体类型（MJPEG流 / 图片 / 视频 / 音频）────────
+            if (mediaType !== 'html') {
+                const mediaTags = { mjpeg: '📷 摄像头流', 'mjpeg-guess': '📷 摄像头流', image: '🖼 图片', video: '🎬 视频', audio: '🎵 音频' };
+                const pageHtml = makeMediaPage(mediaType, finalUrl);
+                const blob = new Blob([pageHtml], { type: 'text/html; charset=utf-8' });
+                currentBlobUrl = URL.createObjectURL(blob);
+                frame.onload = () => {
+                    setLoadingMask(false);
+                    frame.style.display = 'block';
+                    toast(`✅ ${mediaTags[mediaType] || '媒体'}加载完成（直接嵌入）`);
+                    updateStatusBar(proxyName, url);
+                };
+                frame.src = currentBlobUrl;
+                return;
+            }
+
+            // ── 普通网页 ─────────────────────────────────────
+            let html = injectBase(rawHtml, finalUrl);
+            const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
+            currentBlobUrl = URL.createObjectURL(blob);
+
+            frame.onload = () => {
+                setLoadingMask(false);
+                frame.style.display = 'block';
+                toast(`✅ 加载完成（${proxyName}）`);
+                updateStatusBar(proxyName, url);
+            };
+            frame.onerror = () => { setLoadingMask(false); ph.style.display = 'flex'; toast('渲染失败', 4000); };
+            frame.src = currentBlobUrl;
+
+        } catch (err) {
+            setLoadingMask(false);
+            ph.style.display = 'flex';
+            toast('❌ ' + err.message.split('\n')[0], 6000);
+            console.error('[loadSite]', err);
+        }
+    }
+
+    function quickLoad(url) {
+        document.getElementById('urlInput').value = url;
+        loadSite(url);
+    }
+
+    function clearSite() {
+        const frame = document.getElementById('siteFrame');
+        frame.src           = 'about:blank';
+        frame.style.display = 'none';
+        document.getElementById('placeholder').style.display = 'flex';
+        document.getElementById('urlInput').value             = '';
+        if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+        updateStatusBar(document.getElementById('proxySelect').value, '');
+        toast('已清空');
+    }
+
+    // ── 截图逻辑 ──────────────────────────────────────────
+    async function takeScreenshot() {
+        const frame = document.getElementById('siteFrame');
+        const isFrameVisible = frame.style.display !== 'none' && frame.src && frame.src !== 'about:blank';
+
+        setLoadingMask(true, '截图中，请稍候...');
+
+        if (isFrameVisible && currentBlobUrl) {
+            // 代理模式：通过 postMessage 让 iframe 内部截图，避免 null-origin 跨域报错
+            frame.contentWindow.postMessage('take-screenshot', '*');
+            // 兜底超时：20s 内没收到回复则取消等待
+            screenshotTimer = setTimeout(() => {
+                setLoadingMask(false);
+                toast('截图超时：页面脚本可能被 CSP 拦截，请尝试其他网址', 6000);
+            }, 20000);
+            return; // 结果异步由 message listener 处理
+        }
+
+        // 未加载网站，或直接加载模式 → 截图工具本页
+        if (isFrameVisible && !currentBlobUrl) {
+            toast('⚠️ 直接加载模式无法截图网站内容，已截图工具页', 4000);
+        }
+        try {
+            const canvas = await html2canvas(document.documentElement, {
+                useCORS: true,
+                allowTaint: true,
+                scale: Math.min(window.devicePixelRatio || 1, 2),
+                logging: false,
+                backgroundColor: '#ffffff'
+            });
+            screenshotDataUrl = canvas.toDataURL('image/png');
+            document.getElementById('screenshotImg').src = screenshotDataUrl;
+            setLoadingMask(false);
+            document.getElementById('modalOverlay').style.display = 'flex';
+            toast('截图成功！');
+        } catch (err) {
+            setLoadingMask(false);
+            toast(`截图失败：${err.message}`, 5000);
+            console.error('[takeScreenshot]', err);
+        }
+    }
+
+    function downloadScreenshot() {
+        if (!screenshotDataUrl) return;
+        const a    = document.createElement('a');
+        a.href     = screenshotDataUrl;
+        a.download = `screenshot_${Date.now()}.png`;
+        a.click();
+        toast('已下载截图');
+    }
+
+    function closeModal() {
+        document.getElementById('modalOverlay').style.display = 'none';
+    }
+
+    function onOverlayClick(e) {
+        if (e.target === document.getElementById('modalOverlay')) closeModal();
+    }
+
+    // ── 快捷键 ────────────────────────────────────────────
+    document.getElementById('urlInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') loadSite();
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeModal();
+    });
+
+    // ── 代理切换时更新状态栏 ─────────────────────────────
+    document.getElementById('proxySelect').addEventListener('change', () => {
+        updateStatusBar(
+            document.getElementById('proxySelect').value,
+            document.getElementById('urlInput').value || ''
+        );
+    });
+
+    // 初始化状态栏
+    updateStatusBar('allorigins', '');
+</script>
+</body>
+</html>

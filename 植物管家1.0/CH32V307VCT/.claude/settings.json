@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/x94u88/Hardware/**)",
+      "Read(//c/Users/x94u88/Hardware/**)",
+      "Read(//Users/x94u88/User/**)",
+      "Read(//c/Users/x94u88/User/**)",
+      "Bash(grep -E \"\\\\.\\(md|txt|json|project|wvproj\\)$\")",
+      "Bash(printf 'x = b\"\\\\\\\\\\\\\\\\r\"\\\\nprint\\(repr\\(x\\), len\\(x\\)\\)\\\\n')",
+      "Bash(printf 'x = b\"\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\r\"\\\\nprint\\(repr\\(x\\), len\\(x\\)\\)\\\\n')",
+      "Bash(python fix_comments.py)",
+      "Bash(python -c ':*)",
+      "Bash(del \"c:\\\\Users\\\\47117\\\\Desktop\\\\大三下保研资料\\\\CH32V307VCT\\\\CH32V307VCT\\\\fix_comments.py\")"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\47117\\Desktop\\大三下保研资料\\CH32V307VCT"
+    ]
+  }
+}

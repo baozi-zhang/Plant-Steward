@@ -1,0 +1,163 @@
+#ifndef _ADCX_H_
+#define _ADCX_H_
+#include "debug.h"
+
+void ADCx_Init(void);   // 同时初始化ADC1和ADC2
+u16 ADC1_GetValue(uint8_t ADC_Channel, uint8_t ADC_SampleTime);
+u16 ADC2_GetValue(uint8_t ADC_Channel, uint8_t ADC_SampleTime);
+
+#endif
+
+#ifndef __BH1750_H
+#define __BH1750_H
+#include "debug.h"
+
+/***************引脚配置****************/
+#define BH1750_GPIO_CLK      RCC_APB2Periph_GPIOB
+#define BH1750_GPIO_PORT     GPIOB
+#define BH1750_SCL_GPIO_PIN  GPIO_Pin_13
+#define BH1750_SDA_GPIO_PIN  GPIO_Pin_12
+
+// 替换原来基于位带的宏，改用标准 GPIO 库函数
+#define IIC_SCL_HIGH()  GPIO_SetBits(BH1750_GPIO_PORT,   BH1750_SCL_GPIO_PIN)
+#define IIC_SCL_LOW()   GPIO_ResetBits(BH1750_GPIO_PORT, BH1750_SCL_GPIO_PIN)
+#define IIC_SDA_HIGH()  GPIO_SetBits(BH1750_GPIO_PORT,   BH1750_SDA_GPIO_PIN)
+#define IIC_SDA_LOW()   GPIO_ResetBits(BH1750_GPIO_PORT, BH1750_SDA_GPIO_PIN)
+#define READ_SDA        GPIO_ReadInputDataBit(BH1750_GPIO_PORT, BH1750_SDA_GPIO_PIN)
+
+#define ADDR  0x23
+#define uchar unsigned char
+/*********************END**********************/
+
+#define BHAddWrite   0x46
+#define BHAddRead    0x47
+#define BHPowDown    0x00
+#define BHPowOn      0x01
+#define BHReset      0x07
+#define BHModeH1     0x10
+#define BHModeH2     0x11
+#define BHModeL      0x13
+#define BHSigModeH   0x20
+#define BHSigModeH2  0x21
+#define BHSigModeL   0x23
+
+void Single_Write_BH1750(uchar REG_Address);
+void BH1750_Init(void);
+void bh_data_send(u8 command);
+u16  bh_data_read(void);
+
+void BH1750_IIC_Start(void);
+void BH1750_IIC_Stop(void);
+void BH1750_IIC_Send_Byte(u8 txd);
+u8   BH1750_IIC_Read_Byte(unsigned char ack);
+u8   BH1750_IIC_Wait_Ack(void);
+void BH1750_IIC_Ack(void);
+void BH1750_IIC_NAck(void);
+
+#endif
+
+#ifndef __DHT11_H
+#define __DHT11_H
+
+#include "debug.h"
+
+#define DHT11_PORT    GPIOA
+#define DHT11_PIN     GPIO_Pin_8
+#define DHT11_RCC     RCC_APB2Periph_GPIOA
+
+typedef struct {
+   uint8_t humidity_int;
+   uint8_t humidity_dec;
+   uint8_t temperature_int;
+   uint8_t temperature_dec;
+   uint8_t checksum;
+} DHT11_DataTypedef;
+
+void DHT11_Init(void);
+uint8_t DHT11_ReadData(DHT11_DataTypedef *data);
+
+#endif
+
+#define PWM_PERIOD 20000 //PWM周期为20ms
+#define PWM_MIN 500    // 最大脉宽为2.5ms (2500us)
+#define PWM_MAX 2500    // 最大脉宽为2.5ms (2500us)
+
+// 初始化TIM2以生成PWM信号
+void TIM2_PWM_Init(void);
+
+// 初始化GPIO以输出PWM信号
+void GPIO_Init_PWM(void);
+
+#ifndef __JW01_H
+#define __JW01_H
+
+void CO2GetData(uint16_t *data);
+#endif
+
+#ifndef __RAIN_H
+#define __RAIN_H
+
+#include "debug.h"
+
+#define MODE    1
+
+#define RAIN_DO_GPIO_PORT    GPIOB
+#define RAIN_DO_GPIO_PIN     GPIO_Pin_0
+#define RAIN_DO_GPIO_CLK     RCC_APB2Periph_GPIOB
+
+#define RAIN_AO_GPIO_PORT    GPIOA
+#define RAIN_AO_GPIO_PIN     GPIO_Pin_4
+#define RAIN_AO_GPIO_CLK     RCC_APB2Periph_GPIOA
+#define ADC_CHANNEL          ADC_Channel_4
+
+#define RAIN_READ_TIMES      5
+
+void     RAIN_Init(void);
+uint16_t RAIN_GetData(void);
+
+#endif
+
+
+#ifndef _USART_H_
+#define _USART_H_
+
+#include "debug.h"
+#include <stdint.h>
+
+#define USART_DEBUG  UART6   // 调试打印所使用的串口
+#define UART8_REC_LEN 64
+// 外部可访问的 UART4 变量（供 JW01.c 使用）
+extern uint8_t uart4_RxPacket[6];
+extern uint8_t uart4_RxFlag;
+extern u8 UART8_RX_BUF[64];
+extern u8 UART8_RX_CNT;
+extern u8 UART8_RX_FLAG;
+
+void Usart1_Init(unsigned int baud);//和电脑通信
+void Uart8_Init(u32 bound);//和串口屏通信
+void Usart6_Init(unsigned int baud); //和esp01s通信
+void Uart4_Init(unsigned int baud);  // UART4，JW01 二氧化碳传感器，9600bps，PC10/PC11
+
+void Usart_SendString(USART_TypeDef *USARTx, unsigned char *str, unsigned short len);
+void UsartPrintf(USART_TypeDef *USARTx, char *fmt, ...);
+void HMI_SendRaw(USART_TypeDef *USARTx, char *textbuf, uint16_t textlen);
+
+#endif
+#ifndef __zhuodu_H
+#define __zhuodu_H
+#include "debug.h"
+#include "adcx.h"
+#include "math.h"
+
+#define TS_READ_TIMES   10
+#define TS_K            2047.19
+
+#define TS_GPIO_CLK     RCC_APB2Periph_GPIOA
+#define TS_GPIO_PORT    GPIOA
+#define TS_GPIO_PIN     GPIO_Pin_1
+#define TS_ADC_CHANNEL  ADC_Channel_1
+
+void TS_Init(void);
+float TS_GetData(void);
+
+#endif
